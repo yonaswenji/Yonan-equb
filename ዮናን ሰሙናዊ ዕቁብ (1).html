@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="ti">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ዮናን ሰሙናዊ ዕቁብ</title>
+<meta name="claude:search" content="A Tigrinya weekly equb (rotating savings group) tracker. Add members, mark weekly payments, draw a winner and keep the history. Simple green and yellow layout.">
+<style>
+:root{box-sizing:border-box;color-scheme:light;--bg:#f2f7f4;--card:#fff;--ink:#12261e;--soft:#56695f;--green:#0d5c46;--on:#fff;--gold:#f2b705;--line:#c9d9d0;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#0e1b16;--card:#162820;--ink:#e8f2ec;--soft:#9db3a7;--green:#5cc4a0;--on:#06140f;--line:#2c473b}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0e1b16;--card:#162820;--ink:#e8f2ec;--soft:#9db3a7;--green:#5cc4a0;--on:#06140f;--line:#2c473b}
+*{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans Ethiopic",sans-serif}
+main{max-width:34rem;margin:auto;padding:1rem}
+h1{margin:.5rem 0;font-size:1.7rem}h2{font-size:1.15rem;margin:1.8rem 0 .5rem}
+.pot{background:var(--gold);color:#1d1600;border-radius:1.5rem;padding:1.2rem;text-align:center}
+.pot b{display:block;font-size:2.4rem}
+.row{display:flex;gap:.5rem;align-items:center;margin:.5rem 0;flex-wrap:wrap}
+input{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:.6rem;padding:.6rem;flex:1;min-width:0}
+button{font:inherit;font-weight:700;background:var(--green);color:var(--on);border:0;border-radius:.6rem;padding:.6rem .9rem;cursor:pointer}
+button.alt{background:transparent;color:var(--green);border:1px solid var(--line)}
+li{list-style:none;border-bottom:1px solid var(--line)}ul{padding:0;margin:0}
+.name{flex:1}.soft{color:var(--soft)}
+#msg{font-weight:700;min-height:1.6em}
+</style>
+</head>
+<body>
+<main>
+<h1>ዮናን ሰሙናዊ ዕቁብ</h1>
+<div class="pot">ናይዚ ሰሙን ዝተኣከበ<b id="pot">0 ብር</b><span id="info"></span></div>
+<div class="row"><label for="amt">ናይ ሓደ ሰብ ሰሙናዊ ክፍሊት (ብር)</label><input id="amt" type="number" min="0" inputmode="numeric"></div>
+
+<h2>ብቴሌብር ክፈሉ</h2>
+<p>ቁጽሪ፦ <b style="user-select:all;font-size:1.3rem">0970383652</b><br>ስም፦ <b>አባዲ አስመላሽ</b></p>
+<div class="row"><button onclick="const b=this;try{navigator.clipboard.writeText('0970383652').then(()=>b.textContent='ተቐዲሑ ✓',()=>b.textContent='ቁጽሪ ጸቒጥካ ቅዳሕ')}catch(e){b.textContent='ቁጽሪ ጸቒጥካ ቅዳሕ'}">ቁጽሪ ቅዳሕ</button></div>
+<p class="soft">ቅድሚ ምልኣኽ ስም ተቐባሊ ኣረጋግጹ። ምስ ከፈልኩም ናይ ክፍሊት መረጋገጺ ስደዱ።</p>
+
+<h2>ኣባላት</h2>
+<div class="row"><input id="new" placeholder="ስም ኣባል" aria-label="ስም ኣባል"><button id="add">ወስኽ</button></div>
+<ul id="list"></ul>
+
+<h2>ዕጫ</h2>
+<div class="row"><button id="draw">ዕጫ ኣውጽእ</button></div>
+<p id="msg" aria-live="polite"></p>
+
+<div class="row"><button id="report">ጸብጻብ ቅዳሕ</button></div>
+<h2>ታሪኽ ዕጫ</h2>
+<ul id="hist"></ul>
+<div class="row"><button class="alt" id="reset">ኩሉ ደምስስ</button></div>
+<p class="soft">እዚ መዝገብ ሓባራዊ እዩ፤ ኣካቢ ጥራይ እዩ ዝቕይሮ። ናይ ገንዘብ መዝገብ ኣብ ወረቐት እውን ሓዝ።</p>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const empty=()=>({amt:0,m:[],h:[]});
+let s=empty(),sure='';
+try{s=JSON.parse(localStorage.getItem('yonan-equb'))||s}catch(e){}
+
+let ref=null,ready=false,server=null;
+const clone=o=>JSON.parse(JSON.stringify(o));
+const save=()=>{if(!ready){$('msg').textContent='መዝገብ ገና ኣይተኸፈተን።';return}
+ ref.set(clone(s)).catch(()=>{$('msg').textContent='ኣይተዓቀበን። ኣካቢ ጥራይ እዩ ክቕይር ዝኽእል።';s=clone(server||empty());render()})};
+(async()=>{const db=window.claude?await window.claude.use('db'):null;
+ if(!db){$('msg').textContent='መዝገብ ንምርኣይ ናብ Claude ኣካውንትካ እቶ።';return}
+ ref=db.doc('equb/state');
+ ref.onSnapshot(n=>{if(n.exists){server=clone(n.data());s=clone(server);ready=true}else if(!n.metadata.fromCache)ready=true;render()},()=>{$('msg').textContent='መዝገብ ክንበብ ኣይተኻእለን።'})})();
+function el(tag,text,cls){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e}
+function render(){
+ const paid=s.m.filter(x=>x.paid).length;
+ $('pot').textContent=(paid*s.amt).toLocaleString('en')+' ብር';
+ $('info').textContent='ሰሙን '+(s.h.length+1)+'፣ ዝኸፈሉ '+paid+' ካብ '+s.m.length;
+ $('amt').value=s.amt||'';
+ $('list').replaceChildren(...s.m.map((x,i)=>{
+  const li=el('li','','row'),b=el('button',x.paid?'✓ ከፊሉ':'ኣይከፈለን',x.paid?'':'alt'),d=el('button','ኣውጽእ','alt');
+  b.onclick=()=>{x.paid=!x.paid;save();render()};
+  d.onclick=()=>ask('m'+i,'ንምውጻእ ደጊምካ ጠውቕ።',()=>s.m.splice(i,1));
+  li.append(el('span',x.name+(x.won?' 🏆':''),'name'),b,d);return li}));
+ if(!s.m.length)$('list').append(el('li','ፈለማ ኣባላት ወስኽ።','soft'));
+ $('hist').replaceChildren(...s.h.map((h,i)=>el('li','ሰሙን '+(i+1)+'፦ '+h.name+'፣ '+h.sum.toLocaleString('en')+' ብር')));
+}
+function ask(key,text,act){if(!ready){$('msg').textContent='መዝገብ ገና ኣይተኸፈተን።';return}if(sure!==key){sure=key;$('msg').textContent=text;return}sure='';$('msg').textContent='';act();save();render()}
+$('amt').onchange=e=>{s.amt=Math.max(0,+e.target.value||0);save();render()};
+$('add').onclick=()=>{const n=$('new').value.trim();if(!n)return;s.m.push({name:n,paid:false,won:false});$('new').value='';save();render()};
+$('draw').onclick=()=>{
+ if(!s.amt||!s.m.length){$('msg').textContent='ፈለማ ክፍሊትን ኣባላትን ኣእትው።';return}
+ if(s.m.some(x=>!x.paid)){$('msg').textContent='ኩሎም ኣባላት ክሳብ ዝኸፍሉ ዕጫ ኣይወጽእን።';return}
+ const left=s.m.filter(x=>!x.won);
+ if(!left.length){$('msg').textContent='ኩሎም በጺሕዎም እዩ። ዙር ተወዲኡ።';return}
+ ask('draw','ዕጫ ንምውጻእ ደጊምካ ጠውቕ።',()=>{
+  const r=crypto.getRandomValues(new Uint32Array(1))[0]%left.length,w=left[r];
+  w.won=true;s.h.push({name:w.name,sum:s.amt*s.m.length});s.m.forEach(x=>x.paid=false);
+  $('msg').textContent='🎉 ዕጫ በጺሕዎ፦ '+w.name});
+};
+$('report').onclick=()=>{const last=s.h[s.h.length-1],t=['ዮናን ሰሙናዊ ዕቁብ፣ ሰሙን '+(s.h.length+1),'ክፍሊት፦ '+s.amt+' ብር',...s.m.map(x=>(x.paid?'✅ ':'❌ ')+x.name),last?'ናይ ዝሓለፈ ዕጫ፦ '+last.name:'','ቴሌብር፦ 0970383652 (አባዲ አስመላሽ)'].filter(Boolean).join('\n');
+ const no=()=>{$('msg').textContent='ክቕዳሕ ኣይተኻእለን።'};
+ try{navigator.clipboard.writeText(t).then(()=>{$('msg').textContent='ተቐዲሑ። ኣብ ቴሌግራም ለጥፎ።'},no)}catch(e){no()}};
+$('reset').onclick=()=>ask('reset','ኩሉ ንምድምሳስ ደጊምካ ጠውቕ።',()=>s=empty());
+render();
+</script>
+</body>
+</html>
